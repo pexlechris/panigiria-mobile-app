@@ -1,0 +1,6 @@
+inc/config.php
+data/*.json
+data/backups/
+data/ratelimit/
+images/*/
+logs/*.log
