@@ -1,93 +1,93 @@
-# Πανηγύρια
+# Panigiria
 
-Full-stack εφαρμογή διαχείρισης πανηγυριών και εκδηλώσεων (PHP REST/web backend + Kotlin / Jetpack Compose Android client). Περιλαμβάνει αποθήκευση SHA-256 tokens, έλεγχο πρόσβασης βάσει ρόλου, ιδιωτικές εκδηλώσεις/σημειώσεις, εξαγωγή στοιχείων από αφίσες μέσω Gemini API, αυτόματη δημιουργία ημερήσιων εκδηλώσεων από εύρος ημερομηνιών και web viewer με σύνδεση μέσω fragment (#token=) ή query param.
+Full-stack festival and event management app (PHP REST/web backend + Kotlin / Jetpack Compose Android client). Includes SHA-256 token storage, role-based access control, private events and notes, poster detail extraction via the Gemini API, automatic creation of daily events from date ranges, and a web viewer that supports login via a URL fragment (`#token=`) or query parameter.
 
 
 ```
 panigiria-mobile-app/
-├── server/   → ανεβαίνει στο https://www.example.com/panigiria-app/
-└── android/  → η εφαρμογή Android (Kotlin + Jetpack Compose)
+├── server/   → deployed to https://www.example.com/panigiria-app/
+└── android/  → Android app (Kotlin + Jetpack Compose)
 ```
 
 ## 1. Server
 
-1. Δημιούργησε token, από οποιονδήποτε φάκελο:
+1. Generate a token from any directory:
 
-   **Mac** (από το Terminal):
+   **Mac** (in Terminal):
    ```bash
    T=$(openssl rand -hex 32); echo "TOKEN: $T"; echo "SHA256: $(printf %s "$T" | shasum -a 256 | cut -d' ' -f1)"
    ```
 
-   **Windows** (από το PowerShell, όχι από το cmd):
+   **Windows** (in PowerShell, not Command Prompt):
    ```powershell
    $b=New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $T=[BitConverter]::ToString($b).Replace('-','').ToLower(); $h=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($T))).Replace('-','').ToLower(); "TOKEN: $T"; "SHA256: $h"
    ```
 
-   - Το **TOKEN** το κρατάς για την εφαρμογή και τον web viewer.
-   - Το **SHA256** μπαίνει στο config.
-2. Αντέγραψε το `server/inc/config.sample.php` σε `server/inc/config.php` και βάλε το SHA256 και το Gemini API key.
-3. Ανέβασε **όλο το περιεχόμενο** του `server/` στον φάκελο `/panigiria-app/`, μαζί με τα κρυφά `.htaccess`.
-4. Οι φάκελοι `data/`, `images/` και `logs/` πρέπει να είναι εγγράψιμοι από την PHP.
-5. Έλεγχος: το `https://www.example.com/panigiria-app/data/`, το `.../logs/` και το `.../inc/config.php` πρέπει να δίνουν **403**.
+   - Keep the **TOKEN** for the app and web viewer.
+   - Add the **SHA256** value to the config.
+2. Copy `server/inc/config.sample.php` to `server/inc/config.php` and add the SHA256 value and Gemini API key.
+3. Upload **all contents** of `server/` to the `/panigiria-app/` directory, including the hidden `.htaccess` files.
+4. The `data/`, `images/`, and `logs/` directories must be writable by PHP.
+5. Verify that `https://www.example.com/panigiria-app/data/`, `.../logs/`, and `.../inc/config.php` return **403**.
 
-### Logs σφαλμάτων
-Τα σφάλματα 5xx του API και κάθε αποτυχημένη κλήση στο Gemini γράφονται στο `logs/errors-YYYY-MM.log`. Κρατιούνται οι τελευταίοι 6 μήνες (`log_months` στο config).
+### Error logs
+API 5xx errors and every failed Gemini API call are written to `logs/errors-YYYY-MM.log`. The most recent 6 months are retained (`log_months` in the config).
 
-### Gemini API key (δωρεάν)
-1. https://aistudio.google.com/apikey → σύνδεση με λογαριασμό Google.
-2. **Create API key** (σε νέο project).
-3. Αντέγραψέ το στο `gemini_api_key` του `config.php`.
-4. **Μην** ενεργοποιήσεις billing. Έτσι δεν μπορεί να υπάρξει χρέωση. Αν ξεπεραστεί το όριο, η εφαρμογή ξαναδοκιμάζει αργότερα μόνη της.
+### Gemini API key (free)
+1. Go to https://aistudio.google.com/apikey and sign in with a Google account.
+2. Select **Create API key** (in a new project).
+3. Copy it into `gemini_api_key` in `config.php`.
+4. **Do not** enable billing; this prevents charges. If the quota is exceeded, the app retries automatically later.
 
-### Web viewer: σύνδεση με link
+### Web viewer: login links
 
-Δύο τρόποι να συνδεθεί κάποιος:
-1. Ανοίγει το `https://www.example.com/panigiria-app/` και γράφει το token στη φόρμα.
-2. Ανοίγει ένα **link που περιέχει ήδη το token**, χωρίς να πληκτρολογήσει τίποτα:
-   - **Προτεινόμενο:** `https://www.example.com/panigiria-app/#token=ΤΟ_TOKEN`
-   - Εναλλακτικά: `https://www.example.com/panigiria-app/?token=ΤΟ_TOKEN`
+There are two ways to log in:
+1. Open `https://www.example.com/panigiria-app/` and enter the token in the form.
+2. Open a **link that already contains the token**, without entering anything:
+   - **Recommended:** `https://www.example.com/panigiria-app/#token=YOUR_TOKEN`
+   - Alternatively: `https://www.example.com/panigiria-app/?token=YOUR_TOKEN`
 
-Το token **μένει στη γραμμή διευθύνσεων**, ώστε το link να αντιγράφεται και να στέλνεται όπως είναι, σαν share. Ο browser το αποθηκεύει επίσης, οπότε την επόμενη φορά αρκεί και το σκέτο `https://www.example.com/panigiria-app/`, μέχρι να πατήσει «Αποσύνδεση». Η «Αποσύνδεση» σβήνει το token και από τη γραμμή διευθύνσεων.
+The token **remains in the address bar**, so the link can be copied and shared as is. The browser also saves it, so next time you can simply open `https://www.example.com/panigiria-app/` until you select **Log out**. Logging out also removes the token from the address bar.
 
-Προτίμησε το `#token=`. Ό,τι υπάρχει μετά το `#` δεν στέλνεται ποτέ στον server, οπότε δεν γράφεται στα logs του hosting. Με το `?token=` το token καταγράφεται στα access logs του server.
+Prefer `#token=`. Anything after `#` is never sent to the server, so it is not recorded in the hosting logs. With `?token=`, the token is recorded in the server access logs.
 
-Ένα link με token είναι **σαν κωδικός**. Όποιος το έχει βλέπει τα πανηγύρια. Για φίλους, στείλε link με token ρόλου `viewer`, ποτέ το δικό σου `admin`.
+A link containing a token is **like a password**. Anyone who has it can view the events. For friends, send a link with a `viewer` role token, never your `admin` token.
 
-### Ρόλοι (`role` στο config)
+### Roles (`role` in the config)
 
 | | `admin` | `viewer` |
 |---|---|---|
-| Βλέπει εκδηλώσεις και αφίσες (εφαρμογή και web) | ✓ | ✓ |
-| Βλέπει ιδιωτικές εκδηλώσεις, ιδιωτικές εικόνες και ιδιωτικές σημειώσεις | ✓ | ✗ |
-| Προσθέτει, επεξεργάζεται, διαγράφει | ✓ | ✗ |
-| Κοινοποίηση αφίσας και AI ανάλυση | ✓ | ✗ |
+| View events and posters (app and web) | ✓ | ✓ |
+| View private events, images, and notes | ✓ | ✗ |
+| Add, edit, and delete | ✓ | ✗ |
+| Share posters and use AI analysis | ✓ | ✗ |
 
-Μια ολόκληρη εκδήλωση γίνεται ιδιωτική από την Επεξεργασία («Ιδιωτική εκδήλωση»). Το δημόσιο link της σταματά να λειτουργεί όσο είναι ιδιωτική.
+An entire event can be made private from Edit (**Private event**). Its public link stops working while the event is private.
 
-Οι ιδιωτικές εκδηλώσεις, εικόνες και σημειώσεις **δεν στέλνονται ποτέ** από τον server σε token `viewer` ούτε στα δημόσια links εκδηλώσεων (`?e=`). Με token `admin` φαίνονται με ένδειξη «Ιδιωτική» στην εφαρμογή και στον web viewer. Στην εφαρμογή, με token `viewer` κρύβονται επίσης τα κουμπιά +, Επεξεργασία και Διαγραφή.
+Private events, images, and notes are **never sent** by the server to a `viewer` token or through public event links (`?e=`). With an `admin` token, they are shown with a **Private** label in the app and web viewer. In the app, the +, Edit, and Delete buttons are also hidden for `viewer` tokens.
 
-### Αφίσες με πολλές ημερομηνίες
-Αν η αφίσα έχει πολλές ημερομηνίες ή εύρος (π.χ. 29/1 και 30/1, ή 25-28/7), αποθηκεύεται μία ξεχωριστή εκδήλωση για κάθε ημέρα (έως 31 ανά αφίσα). Όλες δείχνουν στο ίδιο αρχείο εικόνας, που σβήνεται μόνο όταν διαγραφεί η τελευταία από αυτές.
+### Posters with multiple dates
+If a poster has multiple dates or a date range (e.g. 29/1 and 30/1, or 25–28/7), a separate event is saved for each day (up to 31 per poster). They all reference the same image file, which is deleted only when the last of those events is deleted.
 
-### Φίλοι
-- **Μόνο προβολή των δικών σου:** πρόσθεσε στο `tokens` μια εγγραφή με `'role' => 'viewer'`.
-- **Δικά τους πανηγύρια:** ανεβάζουν τον ίδιο φάκελο `server/` στον δικό τους server, με δικό τους token.
+### Friends
+- **View your events only:** add an entry with `'role' => 'viewer'` to `tokens`.
+- **Their own events:** they can upload the same `server/` directory to their own server and use their own token.
 
-## 2. Εφαρμογή (Redmi / HyperOS)
+## 2. App (Redmi / HyperOS)
 
-**Στο κινητό, μία φορά:**
-- Ρυθμίσεις → Σχετικά με το τηλέφωνο → πάτα 7 φορές το **OS version**.
-- Ρυθμίσεις → Πρόσθετες ρυθμίσεις → Επιλογές προγραμματιστή:
+**On the phone, once:**
+- Settings → About phone → tap **OS version** 7 times.
+- Settings → Additional settings → Developer options:
   - **USB debugging**: ON
-  - **Install via USB**: ON (θέλει λογαριασμό Xiaomi)
+  - **Install via USB**: ON (requires a Xiaomi account)
 
-**Build και εγκατάσταση** με το κινητό συνδεδεμένο με USB:
+**Build and install** with the phone connected via USB:
 `cd ~/Desktop/panigiria-mobile-app/android && ./gradlew installDebug`
 
-**Μόνο το .apk** (για αποστολή σε φίλους):
+**Build the .apk only** (to send to friends):
 `cd ~/Desktop/panigiria-mobile-app/android && ./gradlew assembleDebug`
-→ `android/app/build/outputs/apk/debug/panigiria-mobile-app.<έκδοση>.apk` (π.χ. `panigiria-mobile-app.1.0.3.apk`)
+→ `android/app/build/outputs/apk/debug/panigiria-mobile-app.<version>.apk` (e.g. `panigiria-mobile-app.1.0.3.apk`)
 
-**Μετά την εγκατάσταση:**
-1. Προφίλ → διεύθυνση `https://www.example.com/panigiria-app/` + TOKEN → «Αποθήκευση & έλεγχος».
-2. Ρυθμίσεις εφαρμογής → Αυτόματη εκκίνηση ON, Εξοικονόμηση μπαταρίας → Χωρίς περιορισμούς (για να ανεβαίνουν οι αφίσες στο παρασκήνιο).
+**After installation:**
+1. Profile → enter the address `https://www.example.com/panigiria-app/` and TOKEN → **Save & test**.
+2. App settings → turn Auto-start ON; Battery saver → No restrictions (so posters can be uploaded in the background).
