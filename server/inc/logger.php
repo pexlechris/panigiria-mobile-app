@@ -28,7 +28,7 @@ final class Logger
         $isNew = !is_file($file);
         if ((!is_dir(LOGS_DIR) && !@mkdir(LOGS_DIR, 0755, true) && !is_dir(LOGS_DIR))
             || @file_put_contents($file, $entry, FILE_APPEND | LOCK_EX) === false) {
-            error_log('[panigiria-app] ' . rtrim($entry)); // logs/ is not writable
+            error_log('[panigiria] ' . rtrim($entry)); // logs/ is not writable
             return;
         }
         if ($isNew) {

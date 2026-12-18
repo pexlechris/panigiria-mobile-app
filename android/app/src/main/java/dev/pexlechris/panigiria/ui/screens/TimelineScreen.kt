@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -25,17 +26,19 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.pexlechris.panigiria.Graph
 import dev.pexlechris.panigiria.data.Event
+import dev.pexlechris.panigiria.data.eventOrder
 import dev.pexlechris.panigiria.ui.MessageCard
 import dev.pexlechris.panigiria.ui.PrivateEventPill
 import dev.pexlechris.panigiria.ui.ScreenScaffold
@@ -63,6 +67,12 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 
+/** Same tabs and labels as the web viewer. */
+private enum class TimelineTab(val label: String) {
+    UPCOMING("Προσεχώς"),
+    PAST("Περασμένα"),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimelineScreen(
@@ -74,14 +84,24 @@ fun TimelineScreen(
     val state by Graph.events.state.collectAsStateWithLifecycle()
     val conn by Graph.settings.state.collectAsStateWithLifecycle()
     val queue by Graph.queue.items.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
 
     val today = LocalDate.now()
-    val groups = remember(state.events, today) {
+    var tab by rememberSaveable { mutableStateOf(TimelineTab.UPCOMING) }
+    val groups = remember(state.events, today, tab) {
+        val isPastTab = tab == TimelineTab.PAST
         state.events
-            .filter { e -> e.localDate?.let { !it.isBefore(today) } == true }
+            .filter { e -> e.localDate?.let { it.isBefore(today) == isPastTab } == true }
+            // Past events: most recent first.
+            .sortedWith(if (isPastTab) eventOrder.reversed() else eventOrder)
             .groupBy { YearMonth.from(it.localDate!!) }
     }
+    // Older years are needed only here. App scope: leaving the tab must not cancel the download.
+    LaunchedEffect(tab) {
+        if (tab == TimelineTab.PAST) Graph.appScope.launch { Graph.events.loadPast() }
+    }
+    // Each tab keeps its own scroll position.
+    val upcomingListState = rememberLazyListState()
+    val pastListState = rememberLazyListState()
     val inProgress = queue.count { it.isActive }
     var posterUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -95,54 +115,62 @@ fun TimelineScreen(
     ) {
         PullToRefreshBox(
             isRefreshing = state.loading,
-            onRefresh = { scope.launch { Graph.events.refresh() } },
+            onRefresh = { Graph.appScope.launch { Graph.events.refresh(includePast = tab == TimelineTab.PAST) } },
             modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (!conn.isConfigured) {
-                    item {
-                        MessageCard("Δεν έχει ρυθμιστεί σύνδεση. Πήγαινε στο Προφίλ και βάλε τη διεύθυνση του server και το token.")
-                        TextButton(onClick = onOpenProfile) { Text("Άνοιγμα Προφίλ") }
+            Column(Modifier.fillMaxSize()) {
+                if (conn.isConfigured) TimelineTabs(selected = tab, onSelect = { tab = it })
+                LazyColumn(
+                    state = if (tab == TimelineTab.PAST) pastListState else upcomingListState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (!conn.isConfigured) {
+                        item {
+                            MessageCard("Δεν έχει ρυθμιστεί σύνδεση. Πήγαινε στο Προφίλ και βάλε τη διεύθυνση του server και το token.")
+                            TextButton(onClick = onOpenProfile) { Text("Άνοιγμα Προφίλ") }
+                        }
                     }
-                }
-                state.error?.let { error ->
-                    item { MessageCard("Δεν έγινε ανανέωση: $error\nΕμφανίζονται τα αποθηκευμένα δεδομένα.", isError = true) }
-                }
-                if (inProgress > 0) {
-                    item { UploadBanner(inProgress, onOpenQueue) }
-                }
-                if (conn.isConfigured && groups.isEmpty() && !state.loading) {
-                    item {
-                        Text(
-                            "Δεν υπάρχουν προσεχείς εκδηλώσεις.\nΚοινοποίησε μια αφίσα στην εφαρμογή ή πάτα +.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 32.dp),
-                        )
+                    state.error?.let { error ->
+                        item { MessageCard("Δεν έγινε ανανέωση: $error\nΕμφανίζονται τα αποθηκευμένα δεδομένα.", isError = true) }
                     }
-                }
-                groups.forEach { (month, events) ->
-                    item(key = "month-$month") {
-                        Text(
-                            month.greekTitle(),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 12.dp, start = 4.dp),
-                        )
+                    if (inProgress > 0) {
+                        item { UploadBanner(inProgress, onOpenQueue) }
                     }
-                    items(events, key = { it.id }) { event ->
-                        EventCard(
-                            event = event,
-                            today = today,
-                            baseUrl = conn.baseUrl,
-                            onClick = { onOpenEvent(event.id) },
-                            onOpenPoster = { posterUrl = it },
-                        )
+                    if (conn.isConfigured && groups.isEmpty() && !state.loading) {
+                        item {
+                            Text(
+                                if (tab == TimelineTab.PAST) {
+                                    "Δεν υπάρχουν περασμένες εκδηλώσεις."
+                                } else {
+                                    "Δεν υπάρχουν προσεχείς εκδηλώσεις.\nΚοινοποίησε μια αφίσα στην εφαρμογή ή πάτα +."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 32.dp),
+                            )
+                        }
+                    }
+                    groups.forEach { (month, events) ->
+                        item(key = "month-$month") {
+                            Text(
+                                month.greekTitle(),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 12.dp, start = 4.dp),
+                            )
+                        }
+                        items(events, key = { it.id }) { event ->
+                            EventCard(
+                                event = event,
+                                today = today,
+                                baseUrl = conn.baseUrl,
+                                onClick = { onOpenEvent(event.id) },
+                                onOpenPoster = { posterUrl = it },
+                            )
+                        }
                     }
                 }
             }
@@ -150,6 +178,34 @@ fun TimelineScreen(
     }
 
     posterUrl?.let { url -> PosterDialog(model = url, onDismiss = { posterUrl = null }) }
+}
+
+@Composable
+private fun TimelineTabs(selected: TimelineTab, onSelect: (TimelineTab) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TimelineTab.entries.forEach { tab ->
+            val isSelected = tab == selected
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelect(tab) },
+                label = { Text(tab.label, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal) },
+                shape = RoundedCornerShape(50),
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.primary,
+                ),
+                border = BorderStroke(
+                    1.dp,
+                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                ),
+            )
+        }
+    }
 }
 
 @Composable

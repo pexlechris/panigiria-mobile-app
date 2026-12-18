@@ -120,7 +120,7 @@ function greek_date(string $date): string
 }
 
 /**
- * Absolute URL of the app folder (e.g. https://www.example.com/panigiria-app/), proxy/Cloudflare aware.
+ * Absolute URL of the app folder (e.g. https://www.example.com/panigiria/), proxy/Cloudflare aware.
  */
 function base_url(): string
 {

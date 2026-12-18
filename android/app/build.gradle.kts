@@ -13,8 +13,8 @@ android {
         applicationId = "dev.pexlechris.panigiria"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.0.11"
+        versionCode = 13
+        versionName = "1.1.0"
     }
 
     buildTypes {
@@ -39,9 +39,9 @@ android {
         buildConfig = true
     }
 
-    // Name the APK after the version, e.g. panigiria-mobile-app.1.0.3.apk
+    // Name the APK after the version, e.g. panigiri_app.1.0.3.apk
     applicationVariants.all {
-        val apkName = "panigiria-mobile-app.$versionName.apk"
+        val apkName = "panigiri_app.$versionName.apk"
         outputs.all {
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName = apkName
         }
