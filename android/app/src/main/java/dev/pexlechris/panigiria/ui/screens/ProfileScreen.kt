@@ -124,7 +124,7 @@ fun ProfileScreen() {
                 value = url,
                 onValueChange = { url = it },
                 label = { Text("Διεύθυνση server") },
-                placeholder = { Text("https://www.example.com/panigiria-app/") },
+                placeholder = { Text("https://www.example.com/panigiria/") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),

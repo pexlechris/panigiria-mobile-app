@@ -9,6 +9,8 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -100,6 +102,12 @@ class Api(private val settings: Settings) {
             siteName = o["site_name"]?.jsonPrimitive?.contentOrNull ?: "",
             aiEnabled = o["ai"]?.jsonPrimitive?.booleanOrNull == true,
         )
+    }
+
+    /** Years that have data on the server. */
+    suspend fun years(): List<Int> {
+        val o = call(Request.Builder().url(url("years")).build())
+        return o["years"]?.jsonArray?.map { it.jsonPrimitive.int }.orEmpty()
     }
 
     suspend fun events(year: Int): List<Event> {

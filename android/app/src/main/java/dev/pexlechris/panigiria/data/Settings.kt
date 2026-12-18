@@ -31,7 +31,7 @@ data class Connection(
             .take(12)
 
     companion object {
-        /** "example.com/panigiria" -> "https://example.com/panigiria-app/" */
+        /** "pexlechris.dev/panigiria" -> "https://pexlechris.dev/panigiria/" */
         fun normalizeBaseUrl(input: String): String {
             var s = input.trim()
             if (s.isEmpty()) return ""
