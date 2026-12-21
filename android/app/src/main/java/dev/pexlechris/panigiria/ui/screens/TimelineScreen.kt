@@ -1,5 +1,9 @@
 package dev.pexlechris.panigiria.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
@@ -46,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +61,7 @@ import coil3.compose.AsyncImage
 import dev.pexlechris.panigiria.Graph
 import dev.pexlechris.panigiria.data.Event
 import dev.pexlechris.panigiria.data.eventOrder
+import dev.pexlechris.panigiria.queue.ImageImport
 import dev.pexlechris.panigiria.ui.MessageCard
 import dev.pexlechris.panigiria.ui.PrivateEventPill
 import dev.pexlechris.panigiria.ui.ScreenScaffold
@@ -63,6 +70,7 @@ import dev.pexlechris.panigiria.ui.greekTitle
 import dev.pexlechris.panigiria.ui.monthShort
 import dev.pexlechris.panigiria.ui.upperNoAccents
 import dev.pexlechris.panigiria.ui.weekdayShort
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -105,10 +113,25 @@ fun TimelineScreen(
     val inProgress = queue.count { it.isActive }
     var posterUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // Third way to add events: pick images in-app, then handled exactly like "Share -> Πανηγύρια".
+    val context = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val appContext = context.applicationContext
+        // App scope: the copy must finish even if the screen goes away. Main thread, as in the share flow (Toast).
+        Graph.appScope.launch(Dispatchers.Main) {
+            val queued = ImageImport.queueImages(appContext, uris)
+            Toast.makeText(appContext, ImageImport.resultMessage(queued), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     ScreenScaffold(
         title = conn.siteName?.takeIf { it.isNotBlank() } ?: "Χρονολόγιο",
         actions = {
             if (conn.isConfigured && conn.canWrite) {
+                FilledTonalIconButton(
+                    onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                ) { Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "Νέα εκδήλωση από εικόνα") }
                 FilledTonalIconButton(onClick = onAdd) { Icon(Icons.Outlined.Add, contentDescription = "Νέα εκδήλωση") }
             }
         },
@@ -144,7 +167,7 @@ fun TimelineScreen(
                                 if (tab == TimelineTab.PAST) {
                                     "Δεν υπάρχουν περασμένες εκδηλώσεις."
                                 } else {
-                                    "Δεν υπάρχουν προσεχείς εκδηλώσεις.\nΚοινοποίησε μια αφίσα στην εφαρμογή ή πάτα +."
+                                    "Δεν υπάρχουν προσεχείς εκδηλώσεις.\nΚοινοποίησε μια αφίσα στην εφαρμογή, διάλεξε εικόνα ή πάτα +."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
